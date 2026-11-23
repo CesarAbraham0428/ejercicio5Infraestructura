@@ -20,7 +20,6 @@ services:
   api:
     build:
       context: ../Ejercicio5MyAPIGestor
-      dockerfile: ../Ejercicio5Infraestructura/Dockerfile
     restart: unless-stopped
     environment:
       DB_HOST: postgres
@@ -37,7 +36,6 @@ services:
   cliente:
     build:
       context: ../Ejercicio5Cliente
-      dockerfile: ../Ejercicio5Infraestructura/Dockerfile
     restart: unless-stopped
     environment:
       BACKEND_URL: http://api:8081
