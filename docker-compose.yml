@@ -1,0 +1,50 @@
+# Entorno local completo: PostgreSQL + API + Cliente.
+# Uso: copiar .env.example a .env y ejecutar `docker compose up --build`.
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-dbgestor}
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?define DB_PASSWORD en .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../Ejercicio5MyAPIGestor/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_NAME:-dbgestor}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ../Ejercicio5MyAPIGestor
+      dockerfile: ../Ejercicio5Infraestructura/Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-dbgestor}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  cliente:
+    build:
+      context: ../Ejercicio5Cliente
+      dockerfile: ../Ejercicio5Infraestructura/Dockerfile
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://api:8081
+    ports:
+      - "8080:8080"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

@@ -1,0 +1,16 @@
+# Secretos
+.env
+*.tfvars
+!*.tfvars.example
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+.terraform.lock.hcl.bak
+
+# Sistema / IDE
+.idea/
+.vscode/
+*.log
