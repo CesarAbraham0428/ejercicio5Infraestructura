@@ -5,9 +5,9 @@ variable "region" {
 }
 
 variable "instance_type" {
-  description = "t3.small (2 GB) para API + Cliente + Postgres; t3.micro se queda corto."
+  description = "m7i-flex.large (8 GB, elegible en el Free Plan) para API + Cliente + Postgres + Prometheus/Grafana/Loki/Tempo."
   type        = string
-  default     = "t3.small"
+  default     = "m7i-flex.large"
 }
 
 variable "public_key_path" {

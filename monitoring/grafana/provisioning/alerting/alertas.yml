@@ -112,3 +112,39 @@ groups:
               conditions:
                 - evaluator: { type: gt, params: [85] }
               datasource: { type: __expr__, uid: __expr__ }
+
+      - uid: errores-5xx
+        title: Errores 5xx altos
+        condition: C
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: Mas del 5 % de las peticiones de la API o el Cliente responden 5xx.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(rate(http_server_requests_seconds_count{job=~"api|cliente",status=~"5.."}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{job=~"api|cliente"}[5m])), 0.001) * 100
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              datasource: { type: __expr__, uid: __expr__ }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+              datasource: { type: __expr__, uid: __expr__ }

@@ -28,7 +28,7 @@ Notas de la cuenta: el proyecto de AWS solo permite EC2 en su región asignada (
 
 - Local: `docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build` → Grafana en http://localhost:3000 (admin / `GRAFANA_PASSWORD`, por defecto `admin`).
 - AWS: `terraform apply` lo levanta; Grafana en `grafana_url` (puerto 3000 abierto solo a tu IP). Pide `grafana_password` en `terraform.tfvars`.
-- Logs sin Loki: `docker logs -f <contenedor>` (o `docker compose logs -f api`).
+- Logs: Loki + Alloy (en Grafana: Explore → Loki, o el panel "Logs" del tablero). Trazas: agente OpenTelemetry → Tempo (Explore → Tempo).
 
 ## Render (alternativa, ya no es el despliegue principal)
 `render.yaml` (Blueprint) y `terraform/` (proveedor Render) despliegan API y Cliente en plan gratuito con una base Postgres externa (Neon o Supabase, `DB_PARAMS=?sslmode=require`). Requieren las variables `DB_*` y `BACKEND_URL`.

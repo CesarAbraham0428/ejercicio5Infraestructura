@@ -1,7 +1,34 @@
-# Monitoreo: Prometheus + Grafana + node-exporter. Se suma al compose principal:
+# Monitoreo: Prometheus + Grafana + node-exporter (metricas), Loki + Alloy (logs), Tempo (trazas).
+# Se suma al compose principal:
 #   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
-# Logs: sin Loki, con `docker logs` (ver README). Limites de memoria pensados para una t3.small (2 GB).
+# Pensado para una m7i-flex.large (8 GB).
+
+# Trazas: el agente OpenTelemetry ya viene dentro de las imagenes de la API y el Cliente
+# (/app/opentelemetry-javaagent.jar) pero solo se activa aqui, para que el compose base siga
+# funcionando sin Tempo.
+x-otel: &otel
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -javaagent:/app/opentelemetry-javaagent.jar"
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4317
+  OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+  # Las metricas ya salen por Micrometer/Prometheus y los logs por Alloy.
+  OTEL_METRICS_EXPORTER: none
+  OTEL_LOGS_EXPORTER: none
+  # El agente pone trace_id en el MDC; asi cada linea de log lo lleva y Grafana salta del log a la traza.
+  LOGGING_PATTERN_LEVEL: "%5p [trace_id=%X{trace_id}]"
+
 services:
+  api:
+    environment:
+      <<: *otel
+      OTEL_SERVICE_NAME: api
+    mem_limit: 1g
+
+  cliente:
+    environment:
+      <<: *otel
+      OTEL_SERVICE_NAME: cliente
+    mem_limit: 1g
+
   prometheus:
     image: prom/prometheus:v2.55.1
     restart: unless-stopped
@@ -11,7 +38,7 @@ services:
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - promdata:/prometheus
-    mem_limit: 256m
+    mem_limit: 512m
 
   node-exporter:
     image: prom/node-exporter:v1.8.2
@@ -21,6 +48,41 @@ services:
     volumes:
       - /:/host:ro,rslave
     mem_limit: 64m
+
+  loki:
+    image: grafana/loki:3.3.0
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - lokidata:/loki
+    mem_limit: 512m
+
+  # Lee los logs de todos los contenedores via docker.sock y los manda a Loki.
+  alloy:
+    image: grafana/alloy:v1.5.1
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+    mem_limit: 256m
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo/tempo.yml"]
+    user: "0" # shortcut: root para no pelear con permisos del volumen; usar un usuario dedicado fuera de un laboratorio.
+    volumes:
+      - ./monitoring/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempodata:/var/tempo
+    mem_limit: 512m
 
   grafana:
     image: grafana/grafana:11.3.0
@@ -35,8 +97,12 @@ services:
       - grafanadata:/var/lib/grafana
     depends_on:
       - prometheus
-    mem_limit: 256m
+      - loki
+      - tempo
+    mem_limit: 512m
 
 volumes:
   promdata:
   grafanadata:
+  lokidata:
+  tempodata:
