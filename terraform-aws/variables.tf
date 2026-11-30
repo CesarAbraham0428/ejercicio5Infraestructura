@@ -1,0 +1,58 @@
+variable "region" {
+  description = "Region asignada a tu proyecto AWS (la politica de la cuenta niega EC2 en las demas). Ver el selector de region de la consola."
+  type        = string
+  default     = "us-east-2"
+}
+
+variable "instance_type" {
+  description = "t3.small (2 GB) para API + Cliente + Postgres; t3.micro se queda corto."
+  type        = string
+  default     = "t3.small"
+}
+
+variable "public_key_path" {
+  description = "Llave publica SSH (genera el par con: ssh-keygen -t ed25519 -f ~/.ssh/gestor)."
+  type        = string
+  default     = "~/.ssh/gestor.pub"
+}
+
+variable "my_ip_cidr" {
+  description = "Tu IP publica para el puerto 22, p. ej. 201.1.2.3/32."
+  type        = string
+}
+
+variable "db_name" {
+  type    = string
+  default = "dbgestor"
+}
+
+variable "db_username" {
+  type    = string
+  default = "postgres"
+}
+
+variable "db_password" {
+  type      = string
+  sensitive = true
+}
+
+variable "grafana_password" {
+  description = "Contrasena del usuario admin de Grafana."
+  type        = string
+  sensitive   = true
+}
+
+variable "infra_repo_url" {
+  type    = string
+  default = "https://github.com/CesarAbraham0428/ejercicio5Infraestructura.git"
+}
+
+variable "api_repo_url" {
+  type    = string
+  default = "https://github.com/CesarAbraham0428/Ejercicio5MyAPIGestor.git"
+}
+
+variable "cliente_repo_url" {
+  type    = string
+  default = "https://github.com/CesarAbraham0428/Ejercicio5Cliente.git"
+}

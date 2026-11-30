@@ -1,0 +1,27 @@
+#!/bin/bash
+# cloud-init: instala Docker, clona los 3 repos juntos (el compose usa rutas ../) y levanta el stack.
+# Log: /var/log/cloud-init-output.log
+set -eux
+# Swap de 2 GB: la t3.small (2 GB) corre 2 apps Java, Postgres, Prometheus y Grafana.
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+curl -fsSL https://get.docker.com | sh
+mkdir -p /opt/app
+cd /opt/app
+git clone ${infra_repo} ejercicio5Infraestructura
+git clone ${api_repo} Ejercicio5MyAPIGestor
+git clone ${cliente_repo} Ejercicio5Cliente
+cd ejercicio5Infraestructura
+cat > .env <<'EOF'
+DB_NAME=${db_name}
+DB_USERNAME=${db_username}
+DB_PASSWORD=${db_password}
+GRAFANA_PASSWORD=${grafana_password}
+EOF
+# "docker compose --build" delega en bake, que pide --allow=fs.read para contextos fuera de esta carpeta (../Ejercicio5*).
+# Se construyen las imagenes con docker build y compose las reutiliza (mismos nombres que usa el compose).
+cd /opt/app
+docker build -t ejercicio5infraestructura-api Ejercicio5MyAPIGestor
+docker build -t ejercicio5infraestructura-cliente Ejercicio5Cliente
+cd ejercicio5Infraestructura
+docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d

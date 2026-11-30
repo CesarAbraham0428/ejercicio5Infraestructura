@@ -1,37 +1,34 @@
 # Ejercicio5Infraestructura
 
-Infraestructura del proyecto admin-proyectos (repos hermanos: `Ejercicio5Cliente`, `Ejercicio5MyAPIGestor`).
+Infraestructura del proyecto admin-proyectos (repos hermanos: `Ejercicio5Cliente`, `Ejercicio5MyAPIGestor`). Tres servicios: PostgreSQL, API (puerto 8081) y Cliente (puerto 8080).
 
-## Entorno local (Docker Compose)
+## Local (Docker Compose)
 Requiere las tres carpetas en el mismo directorio padre.
 
-    cp .env.example .env   # y edita DB_PASSWORD
+    cp .env.example .env   # edita DB_PASSWORD
     docker compose up --build
 
-- Cliente: http://localhost:8080
-- API: http://localhost:8081
+Cliente: http://localhost:8080 · API: http://localhost:8081
 
-Cada repo (`Ejercicio5Cliente`, `Ejercicio5MyAPIGestor`) trae su propio `Dockerfile`; Compose los usa.
+## AWS (EC2 + Terraform) — despliegue principal
+`terraform-aws/` crea con código una EC2 Ubuntu 24.04 (`t3.small`), su firewall (SSH solo desde tu IP y 8080 público), llave SSH e IP fija. El `user-data` instala Docker, clona los tres repos y levanta el stack, así que no hace falta base externa.
 
-## Despliegue en Render
-Render solo permite una base Postgres gratuita por workspace, asi que la base del Gestor es **externa y gratuita** (Neon o Supabase). Anota host, nombre, usuario y contrasena; las bases externas exigen SSL (`DB_PARAMS=?sslmode=require`, ya incluido).
+    ssh-keygen -t ed25519 -f ~/.ssh/gestor
+    cd terraform-aws
+    cp terraform.tfvars.example terraform.tfvars   # my_ip_cidr y db_password
+    export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...   # usuario IAM con AmazonEC2FullAccess
+    terraform init && terraform apply
 
-La API (`gestor-api`) y el Cliente (`gestor-cliente`) corren en plan gratuito. Hay tres formas de crearlos:
+Al terminar imprime `cliente_url` (http://IP:8080); el primer arranque tarda unos 10 min. Para borrar todo: `terraform destroy`.
 
-- **Ya creados** en el workspace GestoPago desde el asistente; solo faltan las variables `DB_HOST`, `DB_NAME`, `DB_USERNAME` y `DB_PASSWORD` de `gestor-api` (Dashboard > Environment).
-- **Blueprint:** `render.yaml`. Render > New > Blueprint > este repo; pide las variables `DB_*` y `BACKEND_URL` (URL publica de `gestor-api`, p. ej. `https://gestor-api.onrender.com`).
-- **Terraform:** carpeta `terraform/`.
+Notas de la cuenta: el proyecto de AWS solo permite EC2 en su región asignada (`us-east-2`) y no requirió plan de pago. Detalle, flujo, verificación e incidencias resueltas en [terraform-aws/README.md](terraform-aws/README.md).
 
-      cd terraform
-      cp terraform.tfvars.example terraform.tfvars   # datos de la base externa
-      export RENDER_API_KEY=rnd_...                  # Dashboard > Account Settings > API Keys
-      terraform init && terraform apply
+## Monitoreo (Prometheus + Grafana)
+`docker-compose.monitoring.yml` + `monitoring/` suman Prometheus, Grafana y node-exporter. Las apps exponen métricas con Actuator en puertos internos (API 8091, Cliente 8092) que no se publican. Dashboard y alertas (servicio caído, CPU, memoria) se cargan solos desde archivos.
 
-  Si los servicios ya existen, importalos antes del `apply` para no duplicarlos:
+- Local: `docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build` → Grafana en http://localhost:3000 (admin / `GRAFANA_PASSWORD`, por defecto `admin`).
+- AWS: `terraform apply` lo levanta; Grafana en `grafana_url` (puerto 3000 abierto solo a tu IP). Pide `grafana_password` en `terraform.tfvars`.
+- Logs sin Loki: `docker logs -f <contenedor>` (o `docker compose logs -f api`).
 
-      terraform import render_web_service.api srv-xxxx
-      terraform import render_web_service.cliente srv-yyyy
-
-La API crea las tablas sola (`JPA_DDL_AUTO=update`) y la base arranca vacia: registra un usuario desde `/register`. Para cargar los datos de ejemplo, ejecuta una vez `Ejercicio5MyAPIGestor/db/init/01-schema.sql` con `psql` (el script borra y recrea las tablas).
-
-Notas del plan gratuito: los servicios se duermen tras 15 min sin trafico (la primera peticion tarda ~1 min) y comparten las 750 horas gratuitas mensuales del workspace.
+## Render (alternativa, ya no es el despliegue principal)
+`render.yaml` (Blueprint) y `terraform/` (proveedor Render) despliegan API y Cliente en plan gratuito con una base Postgres externa (Neon o Supabase, `DB_PARAMS=?sslmode=require`). Requieren las variables `DB_*` y `BACKEND_URL`.

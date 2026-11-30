@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: api
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["api:8091"]
+
+  - job_name: cliente
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["cliente:8092"]
+
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
