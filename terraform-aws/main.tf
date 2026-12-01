@@ -1,7 +1,15 @@
 # Postgres + API + Cliente en una sola EC2 (Ubuntu 24.04 + Docker Compose).
 # Autenticacion: variables AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (no se guardan en el repo).
 terraform {
-  required_version = ">= 1.0"
+  required_version = ">= 1.10" # use_lockfile (bloqueo del estado en S3) exige 1.10
+  # Estado remoto: el bucket se creo a mano una sola vez (privado, cifrado, con versionado).
+  backend "s3" {
+    bucket       = "ejercicio-devops-bucket"
+    key          = "gestor/terraform.tfstate"
+    region       = "us-east-2"
+    encrypt      = true
+    use_lockfile = true
+  }
   required_providers {
     aws = {
       source  = "hashicorp/aws"
