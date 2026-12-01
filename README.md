@@ -10,7 +10,7 @@ Requiere las tres carpetas en el mismo directorio padre.
 
 Cliente: http://localhost:8080 · API: http://localhost:8081
 
-## AWS (EC2 + Terraform) — despliegue principal
+## AWS (EC2 + Terraform)
 `terraform-aws/` crea con código una EC2 Ubuntu 24.04 (`t3.small`), su firewall (SSH solo desde tu IP y 8080 público), llave SSH e IP fija. El `user-data` instala Docker, clona los tres repos y levanta el stack, así que no hace falta base externa.
 
     ssh-keygen -t ed25519 -f ~/.ssh/gestor
@@ -29,6 +29,3 @@ Notas de la cuenta: el proyecto de AWS solo permite EC2 en su región asignada (
 - Local: `docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build` → Grafana en http://localhost:3000 (admin / `GRAFANA_PASSWORD`, por defecto `admin`).
 - AWS: `terraform apply` lo levanta; Grafana en `grafana_url` (puerto 3000 abierto solo a tu IP). Pide `grafana_password` en `terraform.tfvars`.
 - Logs: Loki + Alloy (en Grafana: Explore → Loki, o el panel "Logs" del tablero). Trazas: agente OpenTelemetry → Tempo (Explore → Tempo).
-
-## Render (alternativa, ya no es el despliegue principal)
-`render.yaml` (Blueprint) y `terraform/` (proveedor Render) despliegan API y Cliente en plan gratuito con una base Postgres externa (Neon o Supabase, `DB_PARAMS=?sslmode=require`). Requieren las variables `DB_*` y `BACKEND_URL`.

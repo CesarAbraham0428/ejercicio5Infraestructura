@@ -1,6 +1,0 @@
-# Copia a terraform.tfvars (ignorado por git) y completa los datos de tu Postgres externo.
-db_host     = "ep-xxxx.us-east-2.aws.neon.tech"
-db_name     = "neondb"
-db_username = "neondb_owner"
-db_password = "cambia_esto"
-# render_environment_id = "evm-xxxxxxxxxxxxxxxxxxxx"
