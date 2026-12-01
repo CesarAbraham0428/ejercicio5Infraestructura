@@ -46,8 +46,6 @@ jobs:
       TF_VAR_grafana_password: ${{ secrets.TF_VAR_grafana_password }}
       TF_VAR_my_ip_cidr: ${{ secrets.TF_VAR_my_ip_cidr }}
       SSH_PUBLIC_KEY: ${{ secrets.SSH_PUBLIC_KEY }}
-      # En esta carpeta la corre el repositorio, no tu PC: no hay ~/.ssh/gestor.pub.
-      TF_VAR_public_key_path: ${{ runner.temp }}/gestor.pub
       TF_IN_AUTOMATION: "true"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -55,8 +53,12 @@ jobs:
         with:
           terraform_wrapper: false # el wrapper antepone texto a la salida de `terraform output -raw`
 
+      # En el runner no existe ~/.ssh/gestor.pub: se escribe desde el secreto y se apunta la variable a ese archivo.
+      # (El contexto `runner` no existe en el env del job, por eso se usa $RUNNER_TEMP aqui.)
       - name: Escribir la llave publica SSH
-        run: printf '%s\n' "$SSH_PUBLIC_KEY" > "$TF_VAR_public_key_path"
+        run: |
+          printf '%s\n' "$SSH_PUBLIC_KEY" > "$RUNNER_TEMP/gestor.pub"
+          echo "TF_VAR_public_key_path=$RUNNER_TEMP/gestor.pub" >> "$GITHUB_ENV"
 
       - run: terraform init -input=false
 
