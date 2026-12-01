@@ -5,6 +5,15 @@ set -eux
 # Swap de 2 GB: la t3.small (2 GB) corre 2 apps Java, Postgres, Prometheus y Grafana.
 fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
 echo '/swapfile none swap sw 0 0' >> /etc/fstab
+# Disco de datos: se monta en /var/lib/docker ANTES de instalar Docker. Si ya tiene sistema de archivos
+# (instancia anterior) se conserva; solo se formatea la primera vez. El disco se adjunta despues de arrancar: se espera.
+DEV=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_$(echo ${data_volume_id} | tr -d -)
+for i in $(seq 1 60); do [ -e "$DEV" ] && break; sleep 5; done
+[ -e "$DEV" ]
+blkid "$DEV" || mkfs.ext4 -L gestor-datos "$DEV"
+mkdir -p /var/lib/docker
+echo "$DEV /var/lib/docker ext4 defaults,nofail 0 2" >> /etc/fstab
+mount /var/lib/docker
 curl -fsSL https://get.docker.com | sh
 mkdir -p /opt/app
 cd /opt/app

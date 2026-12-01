@@ -70,11 +70,22 @@ resource "aws_security_group" "gestor" {
   }
 }
 
+# Disco aparte para /var/lib/docker (imagenes y volumen de Postgres): sobrevive al reemplazo de la instancia,
+# asi los datos de la BD no se pierden en un nuevo despliegue. 20 GB raiz + 8 GB = 28 GB, dentro de los 30 GB gratis de EBS.
+resource "aws_ebs_volume" "datos" {
+  # shortcut: AZ fija (us-east-2b, donde ya corre la instancia); un EBS solo se adjunta a instancias de su misma zona.
+  availability_zone = "${var.region}b"
+  size              = 8
+  type              = "gp3"
+  tags              = { Name = "gestor-datos" }
+}
+
 resource "aws_instance" "gestor" {
   ami                    = data.aws_ami.ubuntu.id
   instance_type          = var.instance_type
   key_name               = aws_key_pair.gestor.key_name
   vpc_security_group_ids = [aws_security_group.gestor.id]
+  availability_zone      = aws_ebs_volume.datos.availability_zone
 
   root_block_device {
     volume_size = 20
@@ -91,10 +102,19 @@ resource "aws_instance" "gestor" {
     db_password  = var.db_password
 
     grafana_password = var.grafana_password
+    data_volume_id   = aws_ebs_volume.datos.id
   })
   user_data_replace_on_change = true
 
   tags = { Name = "gestor" }
+}
+
+resource "aws_volume_attachment" "datos" {
+  device_name = "/dev/sdf"
+  volume_id   = aws_ebs_volume.datos.id
+  instance_id = aws_instance.gestor.id
+  # Al reemplazar la instancia no se intenta soltar el disco en caliente: AWS lo libera al terminarla.
+  skip_destroy = true
 }
 
 # IP fija: no cambia si apagas y prendes la instancia.

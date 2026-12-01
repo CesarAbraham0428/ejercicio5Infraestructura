@@ -2,6 +2,8 @@
 .env
 *.tfvars
 !*.tfvars.example
+# Volcados de la base de datos (contienen usuarios y correos)
+respaldo*.sql
 
 # Terraform
 .terraform/
