@@ -1,22 +1,20 @@
-# Monitoreo: Prometheus + Grafana + node-exporter (metricas), Loki + Alloy (logs), Tempo (trazas).
-# Se suma al compose principal:
-#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+# Monitoreo: Prometheus + node-exporter + Grafana (metricas), Loki + Alloy (logs), Tempo (trazas).
+# Se suma al compose base: docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
 # Pensado para una m7i-flex.large (8 GB).
 
-# Trazas: el agente OpenTelemetry ya viene dentro de las imagenes de la API y el Cliente
-# (/app/opentelemetry-javaagent.jar) pero solo se activa aqui, para que el compose base siga
-# funcionando sin Tempo.
+# Las imagenes de la API y el Cliente traen el agente OpenTelemetry, pero solo se activa aqui
+# (asi el compose base funciona sin Tempo).
 x-otel: &otel
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -javaagent:/app/opentelemetry-javaagent.jar"
-  # Las trazas pasan por Alloy, que descarta /actuator/* y reenvia a Tempo (monitoring/alloy/config.alloy).
+  # Las trazas van a Alloy, que descarta /actuator/* y las reenvia a Tempo.
   OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
   OTEL_EXPORTER_OTLP_PROTOCOL: grpc
-  # Envia los spans cada 1 s (por defecto 5 s) para ver las trazas casi en tiempo real.
+  # Exporta los spans cada 1 s (por defecto 5 s).
   OTEL_BSP_SCHEDULE_DELAY: "1000"
-  # Las metricas ya salen por Micrometer/Prometheus y los logs por Alloy.
+  # Las metricas y los logs ya salen por Prometheus y Alloy.
   OTEL_METRICS_EXPORTER: none
   OTEL_LOGS_EXPORTER: none
-  # El agente pone trace_id en el MDC; asi cada linea de log lo lleva y Grafana salta del log a la traza.
+  # Pone trace_id en cada linea de log para saltar del log a su traza en Grafana.
   LOGGING_PATTERN_LEVEL: "%5p [trace_id=%X{trace_id}]"
 
 services:
@@ -61,7 +59,7 @@ services:
       - lokidata:/loki
     mem_limit: 512m
 
-  # Lee los logs de todos los contenedores via docker.sock y los manda a Loki.
+  # Manda a Loki los logs de los contenedores (via docker.sock) y reenvia las trazas a Tempo.
   alloy:
     image: grafana/alloy:v1.5.1
     restart: unless-stopped
@@ -82,7 +80,7 @@ services:
     image: grafana/tempo:2.6.1
     restart: unless-stopped
     command: ["-config.file=/etc/tempo/tempo.yml"]
-    user: "0" # shortcut: root para no pelear con permisos del volumen; usar un usuario dedicado fuera de un laboratorio.
+    user: "0" # root, para evitar problemas de permisos con el volumen (suficiente para esta practica)
     volumes:
       - ./monitoring/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
       - tempodata:/var/tempo

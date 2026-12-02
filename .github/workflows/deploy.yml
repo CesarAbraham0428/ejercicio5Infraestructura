@@ -1,16 +1,14 @@
-# Despliegue: terraform apply (estado remoto en S3) -> esperar a que la app responda -> prueba de carga con k6.
-# Lo dispara el CI de la API o del Cliente cuando termina en verde en main (JaCoCo, SonarCloud y Semgrep ya pasaron),
-# o se lanza a mano desde la pestana Actions.
+# Despliegue: terraform apply (estado en S3) -> esperar a la app -> prueba de carga con k6.
+# Lo dispara el CI de la API o del Cliente (en verde, en main) o se lanza a mano desde Actions.
 #
-# - Disparo desde la API/Cliente (repository_dispatch): la instancia NO se reemplaza. Se ejecuta en ella, por AWS SSM,
-#   git pull + docker build + docker compose up -d --no-deps, solo del servicio que cambio (API o Cliente). Grafana/Prometheus
-#   siguen arriba y se ve solo ese servicio caer y volver.
-# - Manual con "redeploy": reemplaza la instancia (despliegue limpio). La BD vive en un disco EBS aparte y sobrevive.
-# - Manual sin "redeploy": solo aplica los cambios de Terraform (sin cambios no toca nada) y mide con k6.
+# - Desde la API/Cliente (repository_dispatch): NO reemplaza la instancia. Por AWS SSM ejecuta en ella
+#   git pull + docker build + docker compose up -d --no-deps, solo del servicio que cambio.
+# - Manual con "redeploy": reemplaza la instancia (despliegue limpio); la BD sobrevive en su disco EBS.
+# - Manual sin "redeploy": solo aplica los cambios de Terraform y mide con k6.
 #
-# Secretos del repo: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, TF_VAR_db_password, TF_VAR_grafana_password,
-# TF_VAR_my_ip_cidrs y SSH_PUBLIC_KEY. Las contrasenas deben ser las mismas que usas en terraform.tfvars:
-# si difieren, Terraform recrea la instancia.
+# Secretos: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, TF_VAR_db_password, TF_VAR_grafana_password,
+# TF_VAR_my_ip_cidrs y SSH_PUBLIC_KEY. Las contrasenas deben ser iguales a las de terraform.tfvars;
+# si no, Terraform reemplaza la instancia.
 name: Desplegar
 
 on:
@@ -23,7 +21,7 @@ on:
         type: boolean
         default: false
 
-# Un despliegue a la vez: dos aplies en paralelo corromperian el estado.
+# Un despliegue a la vez: dos apply en paralelo corromperian el estado.
 concurrency:
   group: desplegar
   cancel-in-progress: false
@@ -55,8 +53,8 @@ jobs:
         with:
           terraform_wrapper: false # el wrapper antepone texto a la salida de `terraform output -raw`
 
-      # En el runner no existe ~/.ssh/gestor.pub: se escribe desde el secreto y se apunta la variable a ese archivo.
-      # (El contexto `runner` no existe en el env del job, por eso se usa $RUNNER_TEMP aqui.)
+      # El runner no tiene ~/.ssh/gestor.pub: se escribe desde el secreto y la variable apunta a ese archivo.
+      # Se usa $RUNNER_TEMP porque el contexto `runner` no existe en el env del job.
       - name: Escribir la llave publica SSH
         run: |
           printf '%s\n' "$SSH_PUBLIC_KEY" > "$RUNNER_TEMP/gestor.pub"
@@ -74,7 +72,7 @@ jobs:
             terraform apply -auto-approve -input=false
           fi
 
-      # Despliegue sin reemplazar la instancia. Necesita permisos SSM en el usuario de AWS de los secretos.
+      # Despliegue sin reemplazar la instancia (necesita permisos SSM en el usuario de AWS).
       - name: Actualizar la app en la misma instancia (SSM)
         if: github.event_name == 'repository_dispatch'
         env:
@@ -82,22 +80,21 @@ jobs:
           ORIGEN: ${{ github.event.client_payload.origen }} # repo que disparo el despliegue (API o Cliente)
         run: |
           ID=$(terraform output -raw instance_id)
-          # Tras asociar el rol por primera vez, el agente SSM puede tardar unos minutos en registrarse.
+          # Tras asociar el rol, el agente SSM puede tardar unos minutos en registrarse.
           for i in $(seq 1 60); do
             PING=$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" --query 'InstanceInformationList[0].PingStatus' --output text)
             [ "$PING" = "Online" ] && break
             sleep 10
           done
           [ "$PING" = "Online" ] || { echo "::error::La instancia $ID no aparece en SSM"; exit 1; }
-          # Solo se reconstruye y recrea el servicio que cambio (--no-deps): el otro no se toca y no cae.
-          # Si el origen no se reconoce, se actualizan los dos.
+          # Solo se recrea el servicio que cambio (--no-deps); el otro no se toca. Si el origen no se reconoce, los dos.
           case "$ORIGEN" in
             */Ejercicio5MyAPIGestor) PARES="api:Ejercicio5MyAPIGestor" ;;
             */Ejercicio5Cliente) PARES="cliente:Ejercicio5Cliente" ;;
             *) PARES="api:Ejercicio5MyAPIGestor cliente:Ejercicio5Cliente" ;;
           esac
           echo "Servicios a actualizar: $PARES"
-          # Heredoc sin comillas: $PARES se expande aqui; los \$ llegan literales a la instancia.
+          # Sin comillas en el heredoc, $PARES se expande aqui y los \$ llegan tal cual a la instancia.
           cat > "$RUNNER_TEMP/remoto.sh" <<EOF
           set -eux
           cd /opt/app
@@ -112,7 +109,7 @@ jobs:
           EOF
           jq -Rs '{commands: split("\n")}' "$RUNNER_TEMP/remoto.sh" > "$RUNNER_TEMP/ssm.json"
           CMD=$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript             --timeout-seconds 1500 --parameters "file://$RUNNER_TEMP/ssm.json" --query Command.CommandId --output text)
-          # `aws ssm wait` solo espera ~100 s; la construccion de las imagenes tarda mas.
+          # `aws ssm wait` solo espera ~100 s y construir las imagenes tarda mas.
           for i in $(seq 1 150); do
             ESTADO=$(aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query Status --output text 2>/dev/null || echo Pending)
             case "$ESTADO" in Success|Failed|Cancelled|TimedOut) break ;; esac
@@ -147,11 +144,11 @@ jobs:
           done
           echo "::error::La aplicacion no respondio a tiempo en $BASE_URL"; exit 1
 
-      # Solo contra tu propia instancia (entorno autorizado). Los umbrales de carga.js hacen fallar el job si se incumplen.
+      # Solo contra la propia instancia. Si no se cumplen los umbrales de carga.js, el job falla.
       - name: k6
         shell: bash # activa pipefail: si k6 falla por un umbral, el job falla aunque pase por tee
         run: |
-          # K6_WEB_DASHBOARD* genera al final reporte-k6.html (gráficas de latencia, usuarios virtuales, throughput y errores).
+          # K6_WEB_DASHBOARD* genera reporte-k6.html (latencia, usuarios virtuales, throughput y errores).
           docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
             -e BASE_URL="$BASE_URL" \
             -e K6_WEB_DASHBOARD=true -e K6_WEB_DASHBOARD_EXPORT=reporte-k6.html grafana/k6:0.55.0 \

@@ -1,5 +1,5 @@
-# Solo AWS: los datos de Postgres van al disco EBS aparte (montado en /mnt/datos por el user-data) y
-# sobreviven al reemplazo de la instancia. Se combina con docker-compose.yml; sustituye el volumen pgdata por una carpeta del disco.
+# Solo AWS: guarda los datos de Postgres en el disco EBS (/mnt/datos, montado por el user-data).
+# Se combina con docker-compose.yml y reemplaza su volumen pgdata.
 services:
   postgres:
     volumes:

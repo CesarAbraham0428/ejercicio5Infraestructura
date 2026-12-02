@@ -36,7 +36,7 @@ resource "aws_key_pair" "gestor" {
   public_key = file(pathexpand(var.public_key_path))
 }
 
-# Usa la VPC por defecto. 22 solo desde tu IP; 8080 (Cliente) publico. API y Postgres quedan internos.
+# VPC por defecto. SSH (22) y Grafana (3000) solo desde my_ip_cidrs; Cliente (8080) publico; API y Postgres internos.
 resource "aws_security_group" "gestor" {
   name        = "gestor"
   description = "SSH desde mi IP y Cliente en 8080"
@@ -70,18 +70,18 @@ resource "aws_security_group" "gestor" {
   }
 }
 
-# Disco aparte para los datos de Postgres (/mnt/datos/pgdata): sobrevive al reemplazo de la instancia,
-# asi los datos de la BD no se pierden en un nuevo despliegue. 20 GB raiz + 8 GB = 28 GB, dentro de los 30 GB gratis de EBS.
+# Disco aparte para los datos de Postgres (/mnt/datos/pgdata): sobrevive al reemplazo de la instancia.
+# 20 GB raiz + 8 GB = 28 GB, dentro de los 30 GB gratis de EBS.
 resource "aws_ebs_volume" "datos" {
-  # shortcut: AZ fija (us-east-2b, donde ya corre la instancia); un EBS solo se adjunta a instancias de su misma zona.
+  # Zona fija (donde corre la instancia): un EBS solo se adjunta a instancias de su misma zona.
   availability_zone = "${var.region}b"
   size              = 8
   type              = "gp3"
   tags              = { Name = "gestor-datos" }
 }
 
-# Rol para AWS Systems Manager (SSM): deploy.yml lo usa para ejecutar el despliegue dentro de la instancia
-# sin abrir el puerto 22 a los runners de GitHub. El agente SSM ya viene en la AMI de Ubuntu.
+# Rol de AWS Systems Manager (SSM): deploy.yml lo usa para ejecutar el despliegue en la instancia sin abrir el puerto 22.
+# El agente SSM ya viene en la AMI de Ubuntu.
 resource "aws_iam_role" "ssm" {
   name = "gestor-ssm"
   assume_role_policy = jsonencode({
@@ -117,7 +117,7 @@ resource "aws_instance" "gestor" {
     volume_type = "gp3"
   }
 
-  # shortcut: DB_PASSWORD queda en el user_data y en el tfstate (ignorado por git); migrar a SSM Parameter Store si se comparte el estado.
+  # La contrasena queda en el user_data y en el estado (bucket S3 privado y cifrado). Mejora: SSM Parameter Store.
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
     infra_repo   = var.infra_repo_url
     api_repo     = var.api_repo_url
@@ -138,7 +138,7 @@ resource "aws_volume_attachment" "datos" {
   device_name = "/dev/sdf"
   volume_id   = aws_ebs_volume.datos.id
   instance_id = aws_instance.gestor.id
-  # Al reemplazar la instancia no se intenta soltar el disco en caliente: AWS lo libera al terminarla.
+  # Al reemplazar la instancia no se suelta el disco en caliente: AWS lo libera al terminarla.
   skip_destroy = true
 }
 

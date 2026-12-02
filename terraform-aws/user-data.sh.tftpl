@@ -1,13 +1,14 @@
 #!/bin/bash
-# cloud-init: instala Docker, clona los 3 repos juntos (el compose usa rutas ../) y levanta el stack.
+# cloud-init (primer arranque): monta el disco de datos, instala Docker, clona los 3 repos y levanta el stack.
 # Log: /var/log/cloud-init-output.log
 set -eux
-# Swap de 2 GB: la t3.small (2 GB) corre 2 apps Java, Postgres, Prometheus y Grafana.
+# Swap de 2 GB como margen de memoria para las 2 JVM y el monitoreo.
 fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
 echo '/swapfile none swap sw 0 0' >> /etc/fstab
-# Disco de datos: solo guarda los datos de Postgres (/mnt/datos/pgdata, ver docker-compose.aws.yml). Si ya tiene sistema
-# de archivos (instancia anterior) se conserva; solo se formatea la primera vez. El disco se adjunta despues de arrancar: se espera.
-# No se persiste /var/lib/docker: su cache de construccion apunta a capas de /var/lib/containerd (disco raiz) que no sobreviven.
+# Disco de datos: guarda solo los datos de Postgres (/mnt/datos/pgdata, ver docker-compose.aws.yml).
+# Solo se formatea si es nuevo; si ya tiene datos de una instancia anterior se conservan.
+# El disco se adjunta despues de arrancar, por eso se espera a que aparezca.
+# No se guarda /var/lib/docker: su cache apunta a capas del disco raiz que no sobreviven al reemplazo.
 DEV=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_$(echo ${data_volume_id} | tr -d -)
 for i in $(seq 1 60); do [ -e "$DEV" ] && break; sleep 5; done
 [ -e "$DEV" ]
@@ -29,8 +30,8 @@ DB_USERNAME=${db_username}
 DB_PASSWORD=${db_password}
 GRAFANA_PASSWORD=${grafana_password}
 EOF
-# "docker compose --build" delega en bake, que pide --allow=fs.read para contextos fuera de esta carpeta (../Ejercicio5*).
-# Se construyen las imagenes con docker build y compose las reutiliza (mismos nombres que usa el compose).
+# Las imagenes se construyen con docker build porque "docker compose --build" falla con contextos fuera de
+# esta carpeta (../Ejercicio5*). Compose las reutiliza (mismos nombres).
 cd /opt/app
 docker build -t ejercicio5infraestructura-api Ejercicio5MyAPIGestor
 docker build -t ejercicio5infraestructura-cliente Ejercicio5Cliente

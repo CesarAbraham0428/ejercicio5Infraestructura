@@ -1,7 +1,7 @@
-// Descubre los contenedores de Docker, les pone etiquetas (container, service) y envia sus logs a Loki.
+// Logs: descubre los contenedores de Docker, les pone las etiquetas container y service y los envia a Loki.
 discovery.docker "contenedores" {
   host = "unix:///var/run/docker.sock"
-  // Por defecto son 60 s: un contenedor recreado en un despliegue tardaba hasta un minuto en empezar a enviar logs.
+  // Detecta contenedores nuevos cada 5 s (por defecto 60 s) para no perder sus logs de arranque.
   refresh_interval = "5s"
 }
 
@@ -32,8 +32,8 @@ loki.write "local" {
   }
 }
 
-// Trazas: las apps envian aqui (en vez de directo a Tempo). Se descartan los spans de /actuator/*
-// (Prometheus consulta las metricas cada 15 s y llenaba Tempo de trazas sin valor) y el resto pasa a Tempo.
+// Trazas: las apps las envian aqui por OTLP. Se descartan los spans de /actuator/* (scrape de Prometheus)
+// y el resto va a Tempo.
 otelcol.receiver.otlp "apps" {
   grpc {
     endpoint = "0.0.0.0:4317"

@@ -1,6 +1,5 @@
 # CI de la infraestructura: valida Terraform y los archivos de docker compose.
-# No hace "terraform apply": solo valida. El despliegue (estado remoto en S3) y la prueba de carga
-# estan en deploy.yml.
+# No despliega (eso lo hace deploy.yml).
 name: CI
 
 on:
