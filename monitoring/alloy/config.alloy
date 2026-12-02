@@ -31,3 +31,37 @@ loki.write "local" {
     url = "http://loki:3100/loki/api/v1/push"
   }
 }
+
+// Trazas: las apps envian aqui (en vez de directo a Tempo). Se descartan los spans de /actuator/*
+// (Prometheus consulta las metricas cada 15 s y llenaba Tempo de trazas sin valor) y el resto pasa a Tempo.
+otelcol.receiver.otlp "apps" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+
+  output {
+    traces = [otelcol.processor.filter.sin_actuator.input]
+  }
+}
+
+otelcol.processor.filter "sin_actuator" {
+  error_mode = "ignore"
+
+  traces {
+    span = ["IsMatch(name, \"^[A-Z]+ /actuator/.*\")"]
+  }
+
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+
+    tls {
+      insecure = true
+    }
+  }
+}

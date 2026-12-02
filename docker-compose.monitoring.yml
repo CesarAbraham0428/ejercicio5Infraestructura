@@ -8,8 +8,11 @@
 # funcionando sin Tempo.
 x-otel: &otel
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -javaagent:/app/opentelemetry-javaagent.jar"
-  OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4317
+  # Las trazas pasan por Alloy, que descarta /actuator/* y reenvia a Tempo (monitoring/alloy/config.alloy).
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://alloy:4317
   OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+  # Envia los spans cada 1 s (por defecto 5 s) para ver las trazas casi en tiempo real.
+  OTEL_BSP_SCHEDULE_DELAY: "1000"
   # Las metricas ya salen por Micrometer/Prometheus y los logs por Alloy.
   OTEL_METRICS_EXPORTER: none
   OTEL_LOGS_EXPORTER: none
@@ -72,6 +75,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     depends_on:
       - loki
+      - tempo
     mem_limit: 256m
 
   tempo:
