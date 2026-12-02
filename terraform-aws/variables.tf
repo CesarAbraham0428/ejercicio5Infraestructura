@@ -16,9 +16,9 @@ variable "public_key_path" {
   default     = "~/.ssh/gestor.pub"
 }
 
-variable "my_ip_cidr" {
-  description = "Tu IP publica para el puerto 22, p. ej. 201.1.2.3/32."
-  type        = string
+variable "my_ip_cidrs" {
+  description = "IPs publicas con acceso a SSH (22) y Grafana (3000), cada una con /32, p. ej. [\"201.1.2.3/32\", \"190.4.5.6/32\"] (casa, universidad...)."
+  type        = list(string)
 }
 
 variable "db_name" {

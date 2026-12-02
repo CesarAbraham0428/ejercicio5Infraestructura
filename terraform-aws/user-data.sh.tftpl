@@ -5,15 +5,17 @@ set -eux
 # Swap de 2 GB: la t3.small (2 GB) corre 2 apps Java, Postgres, Prometheus y Grafana.
 fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
 echo '/swapfile none swap sw 0 0' >> /etc/fstab
-# Disco de datos: se monta en /var/lib/docker ANTES de instalar Docker. Si ya tiene sistema de archivos
-# (instancia anterior) se conserva; solo se formatea la primera vez. El disco se adjunta despues de arrancar: se espera.
+# Disco de datos: solo guarda los datos de Postgres (/mnt/datos/pgdata, ver docker-compose.aws.yml). Si ya tiene sistema
+# de archivos (instancia anterior) se conserva; solo se formatea la primera vez. El disco se adjunta despues de arrancar: se espera.
+# No se persiste /var/lib/docker: su cache de construccion apunta a capas de /var/lib/containerd (disco raiz) que no sobreviven.
 DEV=/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_$(echo ${data_volume_id} | tr -d -)
 for i in $(seq 1 60); do [ -e "$DEV" ] && break; sleep 5; done
 [ -e "$DEV" ]
 blkid "$DEV" || mkfs.ext4 -L gestor-datos "$DEV"
-mkdir -p /var/lib/docker
-echo "$DEV /var/lib/docker ext4 defaults,nofail 0 2" >> /etc/fstab
-mount /var/lib/docker
+mkdir -p /mnt/datos
+echo "$DEV /mnt/datos ext4 defaults,nofail 0 2" >> /etc/fstab
+mount /mnt/datos
+mkdir -p /mnt/datos/pgdata
 curl -fsSL https://get.docker.com | sh
 mkdir -p /opt/app
 cd /opt/app
@@ -33,4 +35,4 @@ cd /opt/app
 docker build -t ejercicio5infraestructura-api Ejercicio5MyAPIGestor
 docker build -t ejercicio5infraestructura-cliente Ejercicio5Cliente
 cd ejercicio5Infraestructura
-docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.aws.yml -f docker-compose.monitoring.yml up -d

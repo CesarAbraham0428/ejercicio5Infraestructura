@@ -28,7 +28,7 @@ Recursos de AWS creados (`main.tf`):
 | Recurso | Qué es |
 |---|---|
 | `aws_key_pair.gestor` | Sube la llave pública SSH (`~/.ssh/gestor.pub`) para poder entrar a la máquina. La llave privada nunca sale de la PC. |
-| `aws_security_group.gestor` | Firewall: SSH (22) solo desde `my_ip_cidr` y Cliente (8080) abierto. |
+| `aws_security_group.gestor` | Firewall: SSH (22) solo desde `my_ip_cidrs` y Cliente (8080) abierto. |
 | `aws_instance.gestor` | La máquina: Ubuntu 24.04, `t3.small`, disco de 20 GB gp3, con el `user-data`. |
 | `aws_eip.gestor` | IP pública fija, para que no cambie si la máquina se apaga y se prende. |
 | `data.aws_ami.ubuntu` | No crea nada: busca la imagen oficial de Ubuntu 24.04 (Canonical) en la región. |
@@ -47,7 +47,7 @@ Requisitos: cuenta AWS, [Terraform](https://developer.hashicorp.com/terraform/in
 ```powershell
 ssh-keygen -t ed25519 -f $HOME\.ssh\gestor          # solo se sube la .pub
 cd terraform-aws
-copy terraform.tfvars.example terraform.tfvars       # completa my_ip_cidr y db_password
+copy terraform.tfvars.example terraform.tfvars       # completa my_ip_cidrs y db_password
 $env:AWS_ACCESS_KEY_ID="..."                         # claves del usuario IAM; nunca al repo
 $env:AWS_SECRET_ACCESS_KEY="..."
 terraform init

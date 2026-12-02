@@ -46,14 +46,14 @@ resource "aws_security_group" "gestor" {
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = [var.my_ip_cidr]
+    cidr_blocks = var.my_ip_cidrs
   }
   ingress {
     description = "Grafana"
     from_port   = 3000
     to_port     = 3000
     protocol    = "tcp"
-    cidr_blocks = [var.my_ip_cidr]
+    cidr_blocks = var.my_ip_cidrs
   }
   ingress {
     description = "Cliente"
@@ -70,7 +70,7 @@ resource "aws_security_group" "gestor" {
   }
 }
 
-# Disco aparte para /var/lib/docker (imagenes y volumen de Postgres): sobrevive al reemplazo de la instancia,
+# Disco aparte para los datos de Postgres (/mnt/datos/pgdata): sobrevive al reemplazo de la instancia,
 # asi los datos de la BD no se pierden en un nuevo despliegue. 20 GB raiz + 8 GB = 28 GB, dentro de los 30 GB gratis de EBS.
 resource "aws_ebs_volume" "datos" {
   # shortcut: AZ fija (us-east-2b, donde ya corre la instancia); un EBS solo se adjunta a instancias de su misma zona.

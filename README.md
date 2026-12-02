@@ -15,7 +15,7 @@ Cliente: http://localhost:8080 · API: http://localhost:8081
 
     ssh-keygen -t ed25519 -f ~/.ssh/gestor
     cd terraform-aws
-    cp terraform.tfvars.example terraform.tfvars   # my_ip_cidr y db_password
+    cp terraform.tfvars.example terraform.tfvars   # my_ip_cidrs y db_password
     export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...   # usuario IAM con AmazonEC2FullAccess
     terraform init && terraform apply
 

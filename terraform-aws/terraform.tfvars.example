@@ -1,5 +1,5 @@
 # Copia a terraform.tfvars (ignorado por git).
-my_ip_cidr  = "0.0.0.0/32" # tu IP publica (https://checkip.amazonaws.com) + /32
+my_ip_cidrs = ["0.0.0.0/32"] # tus IPs publicas (https://checkip.amazonaws.com) + /32; agrega las de casa, universidad...
 db_password = "cambia_esto"
 grafana_password = "cambia_esto_tambien"# region        = "us-east-1"
 # instance_type = "t3.small"
