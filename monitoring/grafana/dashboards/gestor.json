@@ -8,6 +8,27 @@
     "from": "now-30m",
     "to": "now"
   },
+  "templating": {
+    "list": [
+      {
+        "name": "servicio",
+        "label": "Servicio",
+        "type": "custom",
+        "query": "api,cliente",
+        "multi": true,
+        "includeAll": true,
+        "allValue": "api|cliente",
+        "current": { "text": "All", "value": "$__all" }
+      },
+      {
+        "name": "buscar",
+        "label": "Filtrar logs",
+        "type": "textbox",
+        "query": "",
+        "current": { "text": "", "value": "" }
+      }
+    ]
+  },
   "panels": [
     {
       "id": 1,
@@ -165,7 +186,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (job) (rate(http_server_requests_seconds_count{status=~\"5..\"}[1m]))",
+          "expr": "sum by (job) (rate(http_server_requests_seconds_count{status=~\"5..\"}[1m])) or sum by (job) (0 * up{job=~\"api|cliente\"})",
           "legendFormat": "{{job}}"
         }
       ],
@@ -235,12 +256,12 @@
     {
       "id": 8,
       "type": "logs",
-      "title": "Logs de la API y el Cliente",
+      "title": "Logs ($servicio)",
       "gridPos": {
         "x": 0,
         "y": 19,
         "w": 24,
-        "h": 10
+        "h": 14
       },
       "datasource": {
         "type": "loki",
@@ -249,7 +270,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{service=~\"api|cliente\"}"
+          "expr": "{service=~\"$servicio\"} |~ \"(?i)$buscar\""
         }
       ],
       "options": {
