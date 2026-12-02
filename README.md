@@ -81,10 +81,12 @@ Se dispara de dos formas:
 
 | Disparo | Qué hace |
 |---|---|
-| `repository_dispatch` (`app-ci-passed`) | Lo envía el CI de la API o del Cliente cuando termina en verde en `main` (JaCoCo, SonarCloud, Semgrep e imagen ya pasaron). Reemplaza la instancia (`-replace`) para bajar el código nuevo; los datos persisten en el disco aparte. |
-| Manual (Actions → Desplegar → *Run workflow*) | Con `redeploy` apagado solo aplica los cambios de Terraform (sin cambios no toca nada) y mide. Con `redeploy` activado reemplaza la instancia. |
+| `repository_dispatch` (`app-ci-passed`) | Lo envía el CI de la API o del Cliente cuando termina en verde en `main` (JaCoCo, SonarCloud, Semgrep e imagen ya pasaron). **No reemplaza la instancia**: por AWS SSM ejecuta en ella `git pull`, `docker build` y `docker compose up -d`. Grafana y Prometheus siguen arriba, así que se ve la API/Cliente caer unos segundos y volver. Necesita permisos SSM en el usuario de AWS (ver más abajo). |
+| Manual (Actions → Desplegar → *Run workflow*) | Con `redeploy` apagado solo aplica los cambios de Terraform (sin cambios no toca nada) y mide. Con `redeploy` activado reemplaza la instancia (despliegue limpio; la monitorización se reinicia y tarda unos minutos). |
 
-Los despliegues se ejecutan de uno en uno (`concurrency`); si la API y el Cliente se suben a la vez, el segundo espera al primero y reemplaza de nuevo la instancia.
+Los despliegues se ejecutan de uno en uno (`concurrency`); si la API y el Cliente se suben a la vez, el segundo espera al primero y vuelve a actualizar la instancia.
+
+**Permisos de AWS** del usuario cuyas llaves están en los secretos, además de los de EC2/S3: `ssm:SendCommand`, `ssm:GetCommandInvocation` y `ssm:DescribeInstanceInformation`; y, para que Terraform cree el rol de SSM, `iam:CreateRole`, `iam:AttachRolePolicy`, `iam:CreateInstanceProfile`, `iam:AddRoleToInstanceProfile`, `iam:PassRole`, `iam:GetRole`, `iam:GetInstanceProfile`, `iam:List*` (rol y perfil) y `ec2:AssociateIamInstanceProfile`/`ec2:DescribeIamInstanceProfileAssociations`.
 
 **Secretos del repositorio** (Settings → Secrets and variables → Actions → *Repository secrets*):
 
@@ -122,6 +124,6 @@ El CI de la API y del Cliente necesita además el secreto `INFRA_DISPATCH_TOKEN`
 - Sin contraseñas, tokens ni llaves privadas en el repositorio: `.env`, `*.tfvars`, `*.tfstate*` y `respaldo*.sql` están en `.gitignore`.
 - El estado (con `db_password`) vive en un bucket S3 privado, cifrado y versionado. Mejora futura: SSM Parameter Store para las contraseñas.
 - La zona de disponibilidad del disco de datos está fija en `us-east-2b` (un EBS solo se adjunta a instancias de su misma zona).
-- Cada despliegue desde el CI reemplaza la instancia y reconstruye las imágenes (unos 10 minutos de indisponibilidad).
+- Cada despliegue desde el CI reconstruye las imágenes en la misma instancia (la app responde con la versión vieja hasta el intercambio de contenedores, unos segundos). Los cambios en los archivos de `monitoring/` no se recargan solos: requieren un despliegue manual con `redeploy`.
 - Una sola instancia: sin alta disponibilidad ni HTTPS.
 - Costo: una `m7i-flex.large` consume créditos del plan gratuito; ejecuta `terraform destroy` cuando no la uses (recuerda que borra también los datos).

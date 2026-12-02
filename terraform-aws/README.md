@@ -35,6 +35,7 @@ Recursos de AWS creados (`main.tf`):
 | `aws_key_pair.gestor` | Sube la llave pública SSH (`public_key_path`, por defecto `~/.ssh/gestor.pub`) para poder entrar a la máquina. La llave privada nunca sale de la PC. |
 | `aws_security_group.gestor` | Firewall: SSH (22) y Grafana (3000) solo desde `my_ip_cidrs`; Cliente (8080) abierto. |
 | `aws_ebs_volume.datos` | Disco `gestor-datos` de 8 GB (gp3) en `us-east-2b`. Guarda los datos de PostgreSQL y **sobrevive al reemplazo de la instancia**. |
+| `aws_iam_role.ssm` / `aws_iam_instance_profile.ssm` | Rol con `AmazonSSMManagedInstanceCore` para que `deploy.yml` ejecute el despliegue dentro de la instancia (AWS SSM) sin abrir el puerto 22. |
 | `aws_instance.gestor` | La máquina: Ubuntu 24.04, `m7i-flex.large` (2 vCPU, 8 GB), disco raíz de 20 GB gp3, con el `user-data`. |
 | `aws_volume_attachment.datos` | Adjunta el disco de datos a la instancia como `/dev/sdf` (con `skip_destroy`: al reemplazar la instancia AWS lo libera al terminarla). |
 | `aws_eip.gestor` | IP pública fija, para que no cambie si la máquina se apaga y se prende o se reemplaza. |
