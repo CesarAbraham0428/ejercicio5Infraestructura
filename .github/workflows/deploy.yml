@@ -2,8 +2,9 @@
 # Lo dispara el CI de la API o del Cliente cuando termina en verde en main (JaCoCo, SonarCloud y Semgrep ya pasaron),
 # o se lanza a mano desde la pestana Actions.
 #
-# - Disparo desde la API/Cliente (repository_dispatch) o manual con "redeploy": reemplaza la instancia para bajar el
-#   codigo nuevo. Los datos de la BD viven en un disco EBS aparte y sobreviven.
+# - Disparo desde la API/Cliente (repository_dispatch): la instancia NO se reemplaza. Se ejecuta en ella, por AWS SSM,
+#   git pull + docker build + docker compose up -d. Grafana/Prometheus siguen arriba y se ve la API/Cliente caer y volver.
+# - Manual con "redeploy": reemplaza la instancia (despliegue limpio). La BD vive en un disco EBS aparte y sobrevive.
 # - Manual sin "redeploy": solo aplica los cambios de Terraform (sin cambios no toca nada) y mide con k6.
 #
 # Secretos del repo: AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, TF_VAR_db_password, TF_VAR_grafana_password,
@@ -64,13 +65,51 @@ jobs:
 
       - name: Aplicar
         env:
-          REEMPLAZAR: ${{ github.event_name == 'repository_dispatch' || inputs.redeploy }}
+          REEMPLAZAR: ${{ inputs.redeploy }}
         run: |
           if [ "$REEMPLAZAR" = "true" ]; then
             terraform apply -auto-approve -input=false -replace=aws_instance.gestor
           else
             terraform apply -auto-approve -input=false
           fi
+
+      # Despliegue sin reemplazar la instancia. Necesita permisos SSM en el usuario de AWS de los secretos.
+      - name: Actualizar la app en la misma instancia (SSM)
+        if: github.event_name == 'repository_dispatch'
+        env:
+          AWS_DEFAULT_REGION: us-east-2
+        run: |
+          ID=$(terraform output -raw instance_id)
+          # Tras asociar el rol por primera vez, el agente SSM puede tardar unos minutos en registrarse.
+          for i in $(seq 1 60); do
+            PING=$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" --query 'InstanceInformationList[0].PingStatus' --output text)
+            [ "$PING" = "Online" ] && break
+            sleep 10
+          done
+          [ "$PING" = "Online" ] || { echo "::error::La instancia $ID no aparece en SSM"; exit 1; }
+          cat > "$RUNNER_TEMP/ssm.json" <<'EOF'
+          {"commands": [
+            "set -eux",
+            "cd /opt/app",
+            "for d in ejercicio5Infraestructura Ejercicio5MyAPIGestor Ejercicio5Cliente; do git -C $d pull --ff-only; done",
+            "docker build -t ejercicio5infraestructura-api Ejercicio5MyAPIGestor",
+            "docker build -t ejercicio5infraestructura-cliente Ejercicio5Cliente",
+            "cd ejercicio5Infraestructura",
+            "docker compose -f docker-compose.yml -f docker-compose.aws.yml -f docker-compose.monitoring.yml up -d",
+            "docker image prune -f"
+          ]}
+          EOF
+          CMD=$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript             --timeout-seconds 1500 --parameters "file://$RUNNER_TEMP/ssm.json" --query Command.CommandId --output text)
+          # `aws ssm wait` solo espera ~100 s; la construccion de las imagenes tarda mas.
+          for i in $(seq 1 150); do
+            ESTADO=$(aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query Status --output text 2>/dev/null || echo Pending)
+            case "$ESTADO" in Success|Failed|Cancelled|TimedOut) break ;; esac
+            sleep 10
+          done
+          aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query 'StandardOutputContent' --output text || true
+          aws ssm get-command-invocation --command-id "$CMD" --instance-id "$ID" --query 'StandardErrorContent' --output text || true
+          echo "Estado final del despliegue: $ESTADO"
+          [ "$ESTADO" = "Success" ]
 
       - name: Leer la URL del Cliente
         id: salida
