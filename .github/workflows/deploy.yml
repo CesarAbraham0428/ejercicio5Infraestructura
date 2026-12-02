@@ -100,8 +100,10 @@ jobs:
       - name: k6
         shell: bash # activa pipefail: si k6 falla por un umbral, el job falla aunque pase por tee
         run: |
+          # K6_WEB_DASHBOARD* genera al final reporte-k6.html (gráficas de latencia, usuarios virtuales, throughput y errores).
           docker run --rm -i --user "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
-            -e BASE_URL="$BASE_URL" grafana/k6:0.55.0 \
+            -e BASE_URL="$BASE_URL" \
+            -e K6_WEB_DASHBOARD=true -e K6_WEB_DASHBOARD_EXPORT=reporte-k6.html grafana/k6:0.55.0 \
             run --summary-export=resumen-k6.json k6/carga.js | tee resultados-k6.txt
 
       - name: Subir resultados de k6
@@ -112,3 +114,4 @@ jobs:
           path: |
             resultados-k6.txt
             resumen-k6.json
+            reporte-k6.html
