@@ -3,7 +3,8 @@
 # o se lanza a mano desde la pestana Actions.
 #
 # - Disparo desde la API/Cliente (repository_dispatch): la instancia NO se reemplaza. Se ejecuta en ella, por AWS SSM,
-#   git pull + docker build + docker compose up -d. Grafana/Prometheus siguen arriba y se ve la API/Cliente caer y volver.
+#   git pull + docker build + docker compose up -d --no-deps, solo del servicio que cambio (API o Cliente). Grafana/Prometheus
+#   siguen arriba y se ve solo ese servicio caer y volver.
 # - Manual con "redeploy": reemplaza la instancia (despliegue limpio). La BD vive en un disco EBS aparte y sobrevive.
 # - Manual sin "redeploy": solo aplica los cambios de Terraform (sin cambios no toca nada) y mide con k6.
 #
@@ -78,6 +79,7 @@ jobs:
         if: github.event_name == 'repository_dispatch'
         env:
           AWS_DEFAULT_REGION: us-east-2
+          ORIGEN: ${{ github.event.client_payload.origen }} # repo que disparo el despliegue (API o Cliente)
         run: |
           ID=$(terraform output -raw instance_id)
           # Tras asociar el rol por primera vez, el agente SSM puede tardar unos minutos en registrarse.
@@ -87,18 +89,28 @@ jobs:
             sleep 10
           done
           [ "$PING" = "Online" ] || { echo "::error::La instancia $ID no aparece en SSM"; exit 1; }
-          cat > "$RUNNER_TEMP/ssm.json" <<'EOF'
-          {"commands": [
-            "set -eux",
-            "cd /opt/app",
-            "for d in ejercicio5Infraestructura Ejercicio5MyAPIGestor Ejercicio5Cliente; do git -C $d pull --ff-only; done",
-            "docker build -t ejercicio5infraestructura-api Ejercicio5MyAPIGestor",
-            "docker build -t ejercicio5infraestructura-cliente Ejercicio5Cliente",
-            "cd ejercicio5Infraestructura",
-            "docker compose -f docker-compose.yml -f docker-compose.aws.yml -f docker-compose.monitoring.yml up -d",
-            "docker image prune -f"
-          ]}
+          # Solo se reconstruye y recrea el servicio que cambio (--no-deps): el otro no se toca y no cae.
+          # Si el origen no se reconoce, se actualizan los dos.
+          case "$ORIGEN" in
+            */Ejercicio5MyAPIGestor) PARES="api:Ejercicio5MyAPIGestor" ;;
+            */Ejercicio5Cliente) PARES="cliente:Ejercicio5Cliente" ;;
+            *) PARES="api:Ejercicio5MyAPIGestor cliente:Ejercicio5Cliente" ;;
+          esac
+          echo "Servicios a actualizar: $PARES"
+          # Heredoc sin comillas: $PARES se expande aqui; los \$ llegan literales a la instancia.
+          cat > "$RUNNER_TEMP/remoto.sh" <<EOF
+          set -eux
+          cd /opt/app
+          git -C ejercicio5Infraestructura pull --ff-only
+          for p in $PARES; do
+            s=\${p%%:*}; r=\${p##*:}
+            git -C \$r pull --ff-only
+            docker build -t ejercicio5infraestructura-\$s \$r
+            (cd ejercicio5Infraestructura && docker compose -f docker-compose.yml -f docker-compose.aws.yml -f docker-compose.monitoring.yml up -d --no-deps \$s)
+          done
+          docker image prune -f
           EOF
+          jq -Rs '{commands: split("\n")}' "$RUNNER_TEMP/remoto.sh" > "$RUNNER_TEMP/ssm.json"
           CMD=$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript             --timeout-seconds 1500 --parameters "file://$RUNNER_TEMP/ssm.json" --query Command.CommandId --output text)
           # `aws ssm wait` solo espera ~100 s; la construccion de las imagenes tarda mas.
           for i in $(seq 1 150); do
