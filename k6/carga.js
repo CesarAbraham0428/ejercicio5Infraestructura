@@ -11,11 +11,11 @@ import { check, group, sleep } from 'k6';
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
 
 export const options = {
-  // Escenario: sube a 10 usuarios virtuales, luego a 30, mantiene 2 minutos y baja. ~4 minutos en total.
+  // Escenario: sube a 10 usuarios virtuales, luego a 50, mantiene 2 minutos y baja. ~4 minutos en total.
   stages: [
     { duration: '30s', target: 10 },
-    { duration: '1m', target: 30 },
-    { duration: '2m', target: 30 },
+    { duration: '1m', target: 50 },
+    { duration: '2m', target: 50 },
     { duration: '30s', target: 0 },
   ],
   thresholds: {
