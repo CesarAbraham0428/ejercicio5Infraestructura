@@ -81,7 +81,7 @@ Se dispara de dos formas:
 
 | Disparo | Qué hace |
 |---|---|
-| `repository_dispatch` (`app-ci-passed`) | Lo envía el CI de la API o del Cliente cuando termina en verde en `main` (JaCoCo, SonarCloud, Semgrep e imagen ya pasaron). **No reemplaza la instancia**: por AWS SSM ejecuta en ella `git pull`, `docker build` y `docker compose up -d`. Grafana y Prometheus siguen arriba, así que se ve la API/Cliente caer unos segundos y volver. Necesita permisos SSM en el usuario de AWS (ver más abajo). |
+| `repository_dispatch` (`app-ci-passed`) | Lo envía el CI de la API o del Cliente cuando termina en verde en `main` (JaCoCo, SonarCloud, Semgrep e imagen ya pasaron). **No reemplaza la instancia**: por AWS SSM ejecuta en ella `git pull`, `docker build` y `docker compose up -d --no-deps` **solo del servicio que cambió** (API o Cliente, según el repo que disparó el despliegue), así el otro no se reinicia. Grafana y Prometheus siguen arriba, así que se ve la API/Cliente caer unos segundos y volver. Necesita permisos SSM en el usuario de AWS (ver más abajo). |
 | Manual (Actions → Desplegar → *Run workflow*) | Con `redeploy` apagado solo aplica los cambios de Terraform (sin cambios no toca nada) y mide. Con `redeploy` activado reemplaza la instancia (despliegue limpio; la monitorización se reinicia y tarda unos minutos). |
 
 Los despliegues se ejecutan de uno en uno (`concurrency`); si la API y el Cliente se suben a la vez, el segundo espera al primero y vuelve a actualizar la instancia.
