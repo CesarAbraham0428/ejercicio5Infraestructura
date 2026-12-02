@@ -50,7 +50,7 @@ Recursos de AWS creados (`main.tf`):
 
 ## Cómo reproducirlo
 
-Requisitos: cuenta AWS, [Terraform](https://developer.hashicorp.com/terraform/install) ≥ 1.10, un usuario IAM `terraform` con la política `AmazonEC2FullAccess` más una política en línea de acceso al bucket del estado, su access key y **el bucket S3 ya creado** (ver el README de la raíz de este repo: pasos de una sola vez).
+Requisitos: cuenta AWS, [Terraform](https://developer.hashicorp.com/terraform/install) ≥ 1.10, un usuario IAM `terraform` con la política `AmazonEC2FullAccess`, una política en línea de acceso al bucket del estado y otra (`gestor-ssm-deploy`) para crear el rol `gestor-ssm` y usar SSM (permisos exactos en el README de la raíz del proyecto, sección «Despliegue en la misma instancia»), su access key y **el bucket S3 ya creado** (ver el README de la raíz de este repo: pasos de una sola vez).
 
 ```powershell
 ssh-keygen -t ed25519 -f $HOME\.ssh\gestor          # solo se sube la .pub
@@ -63,7 +63,7 @@ terraform validate
 terraform apply
 ```
 
-También se puede ejecutar desde GitHub Actions con el workflow `deploy.yml` (ver el [README de este repositorio](../README.md)).
+También se puede ejecutar desde GitHub Actions con el workflow `deploy.yml` (ver el [README de este repositorio](../README.md)). Ojo: el `user-data` y la descripción del security group forman parte del recurso; cambiarlos (incluso un comentario del `user-data.sh.tftpl`) hace que `terraform apply` **reemplace la instancia** (`user_data_replace_on_change`) y se pierda el historial de Grafana. Los despliegues disparados por el CI de la API o el Cliente no reemplazan la instancia: actualizan el servicio que cambió por AWS SSM.
 
 ## Cómo verificar el despliegue
 

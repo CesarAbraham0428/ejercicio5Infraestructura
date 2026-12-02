@@ -7,6 +7,7 @@ Infraestructura del proyecto admin-proyectos (repos hermanos: `Ejercicio5Cliente
 | Ruta | Qué es |
 |---|---|
 | `terraform-aws/` | IaC del despliegue en AWS (EC2, firewall, llave SSH, IP elástica, disco de datos y estado remoto en S3). Detalle en [terraform-aws/README.md](terraform-aws/README.md) |
+| `.env.example` | Plantilla del `.env` local (`DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`); en AWS lo genera el `user-data` |
 | `docker-compose.yml` | Base: PostgreSQL + API + Cliente |
 | `docker-compose.aws.yml` | Solo AWS: los datos de PostgreSQL van al disco EBS aparte (sobreviven al reemplazo de la instancia) |
 | `docker-compose.monitoring.yml` | Suma Prometheus, node-exporter, Grafana, Loki, Alloy y Tempo |
@@ -111,6 +112,28 @@ El CI de la API y del Cliente necesita además el secreto `INFRA_DISPATCH_TOKEN`
 - AWS: el despliegue lo levanta; Grafana en `grafana_url` (puerto 3000 abierto solo a las IPs de `my_ip_cidrs`). La contraseña sale de `grafana_password`.
 - Logs: Loki + Alloy (en Grafana: Explore → Loki, o el panel "Logs" del tablero, que se controla con el selector **Servicio** y el cuadro **Filtrar logs** de la barra superior del tablero). Alloy descubre contenedores nuevos cada 5 s (`refresh_interval`); ese cambio, como cualquier cambio en `monitoring/` salvo los dashboards, requiere un `redeploy` manual porque el despliegue por servicio no reinicia Alloy, Prometheus, Loki ni Tempo.
 - Tablero: Disponibilidad muestra «Arriba»/«Caído» (mapeo de `up`); Errores 5xx muestra 0 cuando no hay errores (consulta con `or sum by (job) (0 * up{...})`; sin ella Prometheus no crea la serie y el panel decía «No data»). Trazas: agente OpenTelemetry → Alloy (puerto 4317 interno, descarta los spans de `/actuator/*`, que son el scrape de Prometheus) → Tempo (Explore → Tempo).
+
+### Aplicar cambios de `monitoring/` o del compose en la instancia
+
+El despliegue por servicio no reinicia Alloy, Prometheus, Loki ni Tempo. Para aplicar un cambio de esos archivos (o del `docker-compose.monitoring.yml`) sin `redeploy` ni perder el historial, por SSH:
+
+    cd /opt/app/ejercicio5Infraestructura && sudo git pull --ff-only
+    C="sudo docker compose -f docker-compose.yml -f docker-compose.aws.yml -f docker-compose.monitoring.yml"
+    $C up -d              # recrea solo los servicios cuya definicion cambio (la API y el Cliente se caen unos segundos si cambio su entorno)
+    $C restart alloy      # necesario si solo cambio config.alloy: el archivo esta montado, no se relee solo
+
+### Probar las alertas y ver las trazas
+
+Alertas: Grafana → ☰ → **Alerting → Alert rules** → carpeta **Gestor**. Cada regla pasa de **Normal** a **Pending** (se cumple la condición, falta el tiempo `for`) y a **Firing**; la pestaña **History** de la regla muestra los cambios. No hay *contact point*, así que no llegan notificaciones. Define `C` como en la sección anterior y, en la instancia:
+
+| Alerta | Cómo provocarla | Tarda en disparar |
+|---|---|---|
+| Servicio caído | `$C stop api` (restaurar: `$C start api`) | 1–3 min |
+| Errores 5xx altos (> 5 %) | Con la API detenida: `for i in $(seq 1 300); do curl -s -o /dev/null -X POST http://localhost:8080/consultarProyectos; sleep 1; done`. El Cliente responde 500 porque no captura el error de la API. | 4–7 min (promedio de 5 min + `for` 2 min) |
+| CPU alta (> 85 %) | `for i in 1 2; do timeout 240 yes > /dev/null & done` | ≈ 3–4 min |
+| Memoria alta (> 90 %) | No saturar la memoria real. En Grafana, **More → Duplicate** de la regla con umbral 20 (las provisionadas no se editan) y borrar la copia al terminar. | ≈ 2 min |
+
+Trazas: Grafana → **Explore** → origen **Tempo** → **Search** → *Service Name* `cliente` o `api` → **Run query** → clic en un Trace ID para ver la cascada (cliente → api → base de datos). Hace falta tráfico que llegue a la API (por ejemplo abrir `/inicio` o `POST /consultarProyectos`); `GET /login` solo toca al Cliente. En la pestaña **TraceQL**: `{ status = error }` o `{ duration > 500ms }`. Desde un log con `trace_id=` el botón **Tempo** abre su traza, y **Logs for this span** vuelve al log. Los spans de `/actuator/*` (scrape de Prometheus) se descartan en Alloy; los de archivos estáticos (`GET /**`) siguen apareciendo.
 
 ## Prueba de carga (k6)
 
