@@ -44,7 +44,7 @@ Recursos de AWS creados (`main.tf`):
 ## Flujo de ejecución
 
 1. `terraform init` descarga el proveedor de AWS y se conecta al estado remoto en S3.
-2. `terraform apply` autentica con las claves del usuario IAM `terraform`, compara lo que hay en AWS contra el código y crea lo que falta (6 recursos).
+2. `terraform apply` autentica con las claves del usuario IAM `terraform`, compara lo que hay en AWS contra el código y crea lo que falta (9 recursos).
 3. La EC2 arranca y cloud-init ejecuta `user-data.sh.tftpl`: espera a que se adjunte el disco de datos y lo monta en `/mnt/datos` (solo lo formatea la primera vez), instala Docker, hace `git clone` de los 3 repos en `/opt/app`, genera el `.env` con las contraseñas y levanta el stack. El primer build de Maven tarda unos 5-10 minutos después de que Terraform ya terminó.
 4. La app queda en `http://<IP>:8080` (la IP la imprime `terraform apply` como `cliente_url`).
 

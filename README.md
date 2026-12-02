@@ -109,7 +109,8 @@ El CI de la API y del Cliente necesita además el secreto `INFRA_DISPATCH_TOKEN`
 
 - Local: `docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build` → Grafana en http://localhost:3000 (admin / `GRAFANA_PASSWORD`, por defecto `admin`).
 - AWS: el despliegue lo levanta; Grafana en `grafana_url` (puerto 3000 abierto solo a las IPs de `my_ip_cidrs`). La contraseña sale de `grafana_password`.
-- Logs: Loki + Alloy (en Grafana: Explore → Loki, o el panel "Logs" del tablero). Trazas: agente OpenTelemetry → Tempo (Explore → Tempo).
+- Logs: Loki + Alloy (en Grafana: Explore → Loki, o el panel "Logs" del tablero, que se controla con el selector **Servicio** y el cuadro **Filtrar logs** de la barra superior del tablero). Alloy descubre contenedores nuevos cada 5 s (`refresh_interval`); ese cambio, como cualquier cambio en `monitoring/` salvo los dashboards, requiere un `redeploy` manual porque el despliegue por servicio no reinicia Alloy, Prometheus, Loki ni Tempo.
+- Tablero: Disponibilidad muestra «Arriba»/«Caído» (mapeo de `up`); Errores 5xx muestra 0 cuando no hay errores (consulta con `or sum by (job) (0 * up{...})`; sin ella Prometheus no crea la serie y el panel decía «No data»). Trazas: agente OpenTelemetry → Alloy (puerto 4317 interno, descarta los spans de `/actuator/*`, que son el scrape de Prometheus) → Tempo (Explore → Tempo).
 
 ## Prueba de carga (k6)
 
