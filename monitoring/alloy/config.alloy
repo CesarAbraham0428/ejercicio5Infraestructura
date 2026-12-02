@@ -1,6 +1,8 @@
 // Descubre los contenedores de Docker, les pone etiquetas (container, service) y envia sus logs a Loki.
 discovery.docker "contenedores" {
   host = "unix:///var/run/docker.sock"
+  // Por defecto son 60 s: un contenedor recreado en un despliegue tardaba hasta un minuto en empezar a enviar logs.
+  refresh_interval = "5s"
 }
 
 discovery.relabel "contenedores" {
